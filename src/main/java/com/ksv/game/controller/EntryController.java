@@ -2,6 +2,8 @@ package com.ksv.game.controller;
 
 import com.ksv.game.entity.Entry;
 import com.ksv.game.service.HealthService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.bson.types.ObjectId;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,8 +16,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+@Tag(name = "Entries", description = "CRUD for Entry (custom paths)")
 @RestController
-@RequestMapping("/api/entries")
+@RequestMapping("/new") // base path unchanged
 public class EntryController {
 
     private final HealthService healthService;
@@ -24,67 +27,64 @@ public class EntryController {
         this.healthService = healthService;
     }
 
-    // GET /api/entries -> 200 OK (returns [] if none)
-    @GetMapping
-    public ResponseEntity<List<Entry>> getEntries() {
+    // GET /new/list  -> 200 OK (returns [] if none)
+    @Operation(summary = "List all entries")
+    @GetMapping("/list")
+    public ResponseEntity<List<Entry>> list() {
         return ResponseEntity.ok(healthService.getEntries());
     }
 
-    // POST /api/entries -> 201 Created + Location + body
-    @PostMapping
-    public ResponseEntity<?> saveEntry(@RequestBody Entry entry) {
-        Entry saved = healthService.saveEntry(entry); // returns saved entity with id
+    // POST /new/create -> 201 Created + Location + body
+    @Operation(summary = "Create a new entry")
+    @PostMapping("/create")
+    public ResponseEntity<?> create(@RequestBody Entry entry) {
+        Entry saved = healthService.saveEntry(entry);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}")
+                .path("/by-id/{id}")
                 .buildAndExpand(saved.getId())
                 .toUri();
         return ResponseEntity.created(location).body(saved);
     }
 
-    // GET /api/entries/{id} -> 200 OK or 400/404
-    @GetMapping("/{id}")
-    public ResponseEntity<?> getEntryById(@PathVariable String id) {
-        // If your @Id is NOT a Mongo ObjectId, remove this check.
-        if (!ObjectId.isValid(id)) {
-            return error(HttpStatus.BAD_REQUEST, "Invalid id format: " + id);
-        }
+    // GET /new/by-id/{id} -> 200 OK or 400/404
+    @Operation(summary = "Get entry by ID")
+    @GetMapping("/by-id/{id}")
+    public ResponseEntity<?> getById(@PathVariable String id) {
+        if (!ObjectId.isValid(id)) return error(HttpStatus.BAD_REQUEST, "Invalid id format: " + id);
         return healthService.getEntryById(id)
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> error(HttpStatus.NOT_FOUND, "Entry not found with id: " + id));
     }
 
-    // PUT /api/entries/{id} -> 200 OK (replaced) or 400/404
-    @PutMapping("/{id}")
+    // PUT /new/replace/{id} -> 200 OK or 400/404
+    @Operation(summary = "Replace an entry by ID")
+    @PutMapping("/replace/{id}")
     public ResponseEntity<?> replace(@PathVariable String id, @RequestBody Entry incoming) {
-        if (!ObjectId.isValid(id)) {
-            return error(HttpStatus.BAD_REQUEST, "Invalid id format: " + id);
-        }
+        if (!ObjectId.isValid(id)) return error(HttpStatus.BAD_REQUEST, "Invalid id format: " + id);
         return healthService.replace(id, incoming)
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> error(HttpStatus.NOT_FOUND, "Entry not found with id: " + id));
     }
 
-    // DELETE /api/entries/{id} -> 204 No Content or 400/404
-    @DeleteMapping("/{id}")
-    public ResponseEntity<?> deleteById(@PathVariable String id) {
-        if (!ObjectId.isValid(id)) {
-            return error(HttpStatus.BAD_REQUEST, "Invalid id format: " + id);
-        }
+    // DELETE /new/remove/{id} -> 204 No Content or 400/404
+    @Operation(summary = "Delete an entry by ID")
+    @DeleteMapping("/remove/{id}")
+    public ResponseEntity<?> remove(@PathVariable String id) {
+        if (!ObjectId.isValid(id)) return error(HttpStatus.BAD_REQUEST, "Invalid id format: " + id);
         boolean deleted = healthService.deleteById(id);
-        if (!deleted) {
-            return error(HttpStatus.NOT_FOUND, "Entry not found with id: " + id);
-        }
+        if (!deleted) return error(HttpStatus.NOT_FOUND, "Entry not found with id: " + id);
         return ResponseEntity.noContent().build();
     }
 
-    // DELETE /api/entries -> 204 No Content
-    @DeleteMapping
-    public ResponseEntity<Void> deleteAll() {
+    // DELETE /new/remove-all -> 204 No Content
+    @Operation(summary = "Delete all entries")
+    @DeleteMapping("/remove-all")
+    public ResponseEntity<Void> removeAll() {
         healthService.deleteAll();
         return ResponseEntity.noContent().build();
     }
 
-    // Consistent error body helper (no extra classes needed)
+    // Consistent error body
     private ResponseEntity<Map<String, Object>> error(HttpStatus status, String message) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("timestamp", Instant.now().toString());
